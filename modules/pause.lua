@@ -12,16 +12,23 @@ local Resolution = require("modules.resolution")
 local Pause = {}
 
 Pause.isOpen = false
-Pause.view = "menu" -- "menu" | "tutorial"
+Pause.view = "menu"  -- "menu" | "tutorial"
 Pause.buttons = {}
 Pause.texts = {}
 Pause.sounds = {}
 
 local ICON_SIZE, ICON_MARGIN = 72, 16
-local BUTTON_WIDTH, BUTTON_HEIGHT, BUTTON_GAP = 360, 90, 24
+
+-- Layout do mobile tem botoes maiores
+local LAYOUT = {
+    desktop = { buttonWidth = 360, buttonHeight = 90, buttonGap = 24, buttonFont = 40, titleFont = 72, iconPadding = 0 },
+    mobile  = { buttonWidth = 480, buttonHeight = 120, buttonGap = 36, buttonFont = 56, titleFont = 96, iconPadding = 24 },
+}
 
 function Pause.load()
     local width, height = Resolution.getUIDimensions()
+    local layout = isMobile() and LAYOUT.mobile or LAYOUT.desktop
+    Pause.layout = layout
 
     Pause.icon = Button.with_bg_img(
         nil,
@@ -41,25 +48,26 @@ function Pause.load()
     }
 
     -- calcula posicao dos botoes, centrados na tela e com espaçamento
-    local totalHeight = #options * BUTTON_HEIGHT + (#options - 1) * BUTTON_GAP
+    local btnW, btnH, gap = layout.buttonWidth, layout.buttonHeight, layout.buttonGap
+    local totalHeight = #options * btnH + (#options - 1) * gap
     local startY = (height - totalHeight) / 2 + 40 -- espaço para o titulo
-    local x = (width - BUTTON_WIDTH) / 2
+    local x = (width - btnW) / 2
 
     Pause.buttons = {}
     for i, option in ipairs(options) do
-        local y = startY + (i - 1) * (BUTTON_HEIGHT + BUTTON_GAP)
+        local y = startY + (i - 1) * (btnH + gap)
         Pause.buttons[i] = Button.with_bg_img(
-            Text.new(option.label, 40, { 1, 1, 1, 1 }, { width / 2, y + BUTTON_HEIGHT / 2 }, 0, true),
+            Text.new(option.label, layout.buttonFont, { 1, 1, 1, 1 }, { width / 2, y + btnH / 2 }, 0, true),
             x,
             y,
-            BUTTON_WIDTH,
-            BUTTON_HEIGHT,
+            btnW,
+            btnH,
             love.graphics.newImage("assets/UI/btn.png"),
             option.action
         )
     end
 
-    Pause.texts.title = Text.new("Paused", 72, { 1, 1, 1, 1 }, { width / 2, startY - 80 }, 0, true)
+    Pause.texts.title = Text.new("Paused", layout.titleFont, { 1, 1, 1, 1 }, { width / 2, startY - 80 }, 0, true)
 
     Pause.texts.tutorialPrompt = Text.new(
         isMobile() and "Tap to Go back" or "Press any key to go back",
@@ -125,17 +133,27 @@ function Pause.keypressed(key)
     return false
 end
 
+-- Área de toque do icon, com folga extra no mobile
+function Pause.isIconClicked(x, y)
+    local pad = Pause.layout.iconPadding
+    local icon = Pause.icon
+    return isPointInRect(x, y, icon.x - pad, icon.y - pad, icon.width + pad * 2, icon.height + pad * 2)
+end
+
 function Pause.mousepressed(x, y, button)
     if button ~= 1 then return false end
-    local screenX, screenY = Resolution.toScreenCoordinates(x, y)
-    if screenX == nil and screenY == nil then return false end
+    -- botoes desenhados nas coordenadas de UI
+    -- entrada precisa ser convertida para o mesmo sistema
+    local uiX, uiY = Resolution.toUICoordinates(x, y)
+    if uiX == nil then return false end
 
     if Pause.isOpen then
         if Pause.view == "menu" then
             -- executa um botao clicado
             for _, btn in ipairs(Pause.buttons) do
-                if btn:is_clicked(x, y)  then
+                if btn:is_clicked(uiX, uiY) then
                     btn.action()
+                    break
                 end
             end
         elseif Pause.view == "tutorial" then
@@ -143,7 +161,7 @@ function Pause.mousepressed(x, y, button)
         end
         return true
     -- abre a pausa se o icon foi clicado
-    elseif not Pause.isOpen and Pause.canPause() and Pause.icon.is_clicked(x, y) then
+    elseif not Pause.isOpen and Pause.canPause() and Pause.isIconClicked(uiX, uiY) then
         Pause.icon.action()
         return true
     end
@@ -166,17 +184,21 @@ function Pause.drawIcon()
 end
 
 function Pause.drawTutorialScreen()
-    local screenW, screenH = Resolution.getGameDimensions()
-    love.graphics.draw(Pause.tutorialImage, 0, 0, 0, screenW / Pause.tutorialImage:getWidth(),
-        screenH / Pause.tutorialImage:getHeight())
+    -- desenha no sistema de UI (mesmo do canvas) e mantém a proporção da imagem, centralizada
+    local uiW, uiH = Resolution.getUIDimensions()
+    local imgW, imgH = Pause.tutorialImage:getDimensions()
+    local scale = math.min(uiW / imgW, uiH / imgH)
+    local drawX = (uiW - imgW * scale) / 2
+    local drawY = (uiH - imgH * scale) / 2
+    love.graphics.draw(Pause.tutorialImage, drawX, drawY, 0, scale, scale)
     Pause.texts.tutorialPrompt:draw()
 end
 
 function Pause.drawMenuScreen()
     -- cria um véu semi transparente no fundo
-    local screenW, screenH = Resolution.getGameDimensions()
+    local uiW, uiH = Resolution.getUIDimensions()
     love.graphics.setColor(0, 0, 0, 0.6)
-    love.graphics.rectangle("fill", 0, 0, screenW, screenH)
+    love.graphics.rectangle("fill", 0, 0, uiW, uiH)
 
     Pause.texts.title:draw()
 
