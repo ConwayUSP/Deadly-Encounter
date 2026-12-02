@@ -5,6 +5,7 @@
 -- Toca a musica do menu principal do jogo de fundo
 
 require("modules.engine.text")
+require("modules.engine.button")
 require("modules.utils")
 local Resolution = require("modules.resolution")
 
@@ -16,19 +17,21 @@ Pause.buttons = {}
 Pause.texts = {}
 Pause.sounds = {}
 
-local ICON_SIZE, ICON_MARGIN = 56, 16
+local ICON_SIZE, ICON_MARGIN = 72, 16
 local BUTTON_WIDTH, BUTTON_HEIGHT, BUTTON_GAP = 360, 90, 24
 
 function Pause.load()
     local width, height = Resolution.getUIDimensions()
 
-    Pause.icon = {
-        x = width - ICON_SIZE - ICON_MARGIN,
-        y = ICON_MARGIN,
-        w = ICON_SIZE,
-        h = ICON_SIZE,
-        padding = 12
-    }
+    Pause.icon = Button.with_bg_img(
+        nil,
+        width - ICON_SIZE - ICON_MARGIN,
+        ICON_MARGIN,
+        ICON_SIZE,
+        ICON_SIZE,
+        love.graphics.newImage("assets/UI/pause.png"),
+        Pause.open
+    )
 
     -- botoes do menu de pausa
     local options = {
@@ -45,14 +48,15 @@ function Pause.load()
     Pause.buttons = {}
     for i, option in ipairs(options) do
         local y = startY + (i - 1) * (BUTTON_HEIGHT + BUTTON_GAP)
-        Pause.buttons[i] = {
-            x = x,
-            y = y,
-            w = BUTTON_WIDTH,
-            h = BUTTON_HEIGHT,
-            action = option.action,
-            text = Text.new(option.label, 40, { 1, 1, 1, 1 }, { width / 2, y + BUTTON_HEIGHT / 2 }, 0, true)
-        }
+        Pause.buttons[i] = Button.with_bg_img(
+            Text.new(option.label, 40, { 1, 1, 1, 1 }, { width / 2, y + BUTTON_HEIGHT / 2 }, 0, true),
+            x,
+            y,
+            BUTTON_WIDTH,
+            BUTTON_HEIGHT,
+            love.graphics.newImage("assets/UI/btn.png"),
+            option.action
+        )
     end
 
     Pause.texts.title = Text.new("Paused", 72, { 1, 1, 1, 1 }, { width / 2, startY - 80 }, 0, true)
@@ -130,7 +134,7 @@ function Pause.mousepressed(x, y, button)
         if Pause.view == "menu" then
             -- executa um botao clicado
             for _, btn in ipairs(Pause.buttons) do
-                if isPointInRect(x, y, btn.x, btn.y, btn.w, btn.h) then
+                if btn:is_clicked(x, y)  then
                     btn.action()
                 end
             end
@@ -139,8 +143,8 @@ function Pause.mousepressed(x, y, button)
         end
         return true
     -- abre a pausa se o icon foi clicado
-    elseif not Pause.isOpen and Pause.canPause() and isPointInRect(x, y, Pause.icon.x, Pause.icon.y, Pause.icon.w, Pause.icon.h) then
-        Pause.open()
+    elseif not Pause.isOpen and Pause.canPause() and Pause.icon.is_clicked(x, y) then
+        Pause.icon.action()
         return true
     end
     return false
@@ -158,9 +162,7 @@ function Pause.draw()
 end
 
 function Pause.drawIcon()
-    love.graphics.setColor(0, 0, 0, 1)
-    love.graphics.rectangle("fill", Pause.icon.x, Pause.icon.y, Pause.icon.w, Pause.icon.h)
-    love.graphics.setColor(1, 1, 1, 1)
+    Pause.icon:draw()
 end
 
 function Pause.drawTutorialScreen()
@@ -178,12 +180,10 @@ function Pause.drawMenuScreen()
 
     Pause.texts.title:draw()
 
-    love.graphics.setColor(0.5, 0.5, 0.6, 1)
-    for _, button in ipairs(Pause.buttons) do
-        love.graphics.rectangle("fill", button.x, button.y, button.w, button.h)
-        button.text:draw()
-    end
     love.graphics.setColor(1, 1, 1, 1)
+    for _, button in ipairs(Pause.buttons) do
+        button:draw()
+    end
 end
 
 return Pause
